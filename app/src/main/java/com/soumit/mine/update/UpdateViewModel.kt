@@ -228,13 +228,32 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openInstallPermissionSettings() {
         val ctx = getApplication<Application>()
-        val intent = Intent(
-            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-            Uri.parse("package:${ctx.packageName}")
-        ).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val candidates = listOf(
+            Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${ctx.packageName}")
+            ),
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES),
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${ctx.packageName}")
+            )
+        )
+
+        for (intent in candidates) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val launched = runCatching {
+                ctx.startActivity(intent)
+                true
+            }.getOrDefault(false)
+            if (launched) return
         }
-        ctx.startActivity(intent)
+
+        _uiState.update {
+            it.copy(
+                installError = "Unable to open Install Unknown Apps settings. Enable it manually in Settings → Apps → Mine."
+            )
+        }
     }
 
     fun dismissPermissionGuidance() {

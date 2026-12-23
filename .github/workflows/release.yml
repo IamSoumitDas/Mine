@@ -48,12 +48,30 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Compute version from tag
+        run: |
+          RAW_TAG="${GITHUB_REF_NAME:-1.0.0}"
+          CLEAN_VER="${RAW_TAG#v}"
+          CLEAN_VER="${CLEAN_VER#V}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CLEAN_VER"
+          MAJOR="${MAJOR:-1}"
+          MINOR="${MINOR:-0}"
+          PATCH="${PATCH:-0}"
+          if [[ "$MAJOR" =~ ^[0-9]+$ && "$MINOR" =~ ^[0-9]+$ && "$PATCH" =~ ^[0-9]+$ ]]; then
+            VER_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          else
+            VER_CODE=1
+          fi
+          echo "VERSION_NAME=$CLEAN_VER" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$VER_CODE" >> "$GITHUB_ENV"
+          echo "Resolved versionName=$CLEAN_VER, versionCode=$VER_CODE from tag=$RAW_TAG"
+
       - name: Build release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease --no-daemon
+        run: ./gradlew :app:assembleRelease -PversionName="$VERSION_NAME" -PversionCode="$VERSION_CODE" --no-daemon
 
       - name: Rename release APK
         run: |
