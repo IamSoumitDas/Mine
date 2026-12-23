@@ -26,6 +26,8 @@ import com.soumit.mine.auth.AuthViewModel
 import com.soumit.mine.settings.AppPreferences
 import com.soumit.mine.settings.AppSettings
 import com.soumit.mine.settings.ThemeMode
+import com.soumit.mine.sync.DeltaSyncEngine
+import com.soumit.mine.sync.DeltaSyncWorker
 import com.soumit.mine.ui.theme.MineTheme
 import com.soumit.mine.update.UpdateCheckWorker
 import com.soumit.mine.update.UpdateRoute
@@ -38,6 +40,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         UpdateCheckWorker.schedule(applicationContext)
+        DeltaSyncWorker.schedule(applicationContext)
 
         setContent {
             val prefs = remember { AppPreferences(applicationContext) }
@@ -55,11 +58,19 @@ class MainActivity : ComponentActivity() {
                 dynamicColor = appSettings.dynamicColor
             ) {
                 val authViewModel: AuthViewModel = viewModel()
+                val authUiState by authViewModel.uiState.collectAsState()
                 val updateViewModel: UpdateViewModel = viewModel()
                 val updateUiState by updateViewModel.uiState.collectAsState()
 
                 LaunchedEffect(Unit) {
                     updateViewModel.enableAutoUpdate()
+                }
+
+                LaunchedEffect(authUiState.currentUser?.uid) {
+                    val uid = authUiState.currentUser?.uid
+                    if (uid != null) {
+                        DeltaSyncEngine.getInstance(applicationContext).syncAll(uid)
+                    }
                 }
 
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->

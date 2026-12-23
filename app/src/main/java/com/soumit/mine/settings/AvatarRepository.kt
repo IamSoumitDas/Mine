@@ -62,7 +62,8 @@ class AvatarRepository(private val context: Context) {
                 .set(
                     mapOf(
                         FIELD_AVATAR_BASE64 to base64,
-                        FIELD_AVATAR_UPDATED_AT to FieldValue.serverTimestamp()
+                        FIELD_AVATAR_UPDATED_AT to FieldValue.serverTimestamp(),
+                        FIELD_UPDATED_AT to FieldValue.serverTimestamp()
                     ),
                     SetOptions.merge()
                 )
@@ -82,7 +83,8 @@ class AvatarRepository(private val context: Context) {
                 .set(
                     mapOf(
                         FIELD_AVATAR_BASE64 to FieldValue.delete(),
-                        FIELD_AVATAR_UPDATED_AT to FieldValue.serverTimestamp()
+                        FIELD_AVATAR_UPDATED_AT to FieldValue.serverTimestamp(),
+                        FIELD_UPDATED_AT to FieldValue.serverTimestamp()
                     ),
                     SetOptions.merge()
                 )
@@ -123,6 +125,7 @@ class AvatarRepository(private val context: Context) {
     companion object {
         private const val FIELD_AVATAR_BASE64 = "avatarBase64"
         private const val FIELD_AVATAR_UPDATED_AT = "avatarUpdatedAt"
+        private const val FIELD_UPDATED_AT = "updatedAt"
         private const val MAX_BYTES = 60 * 1024 // ~80 KB base64
     }
 }

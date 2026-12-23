@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -58,9 +60,20 @@ jobs:
           VERSION_TAG="${GITHUB_REF_NAME:-dev}"
           cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/mine-${VERSION_TAG}.apk"
 
+      - name: Generate release notes from commits
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          PREV_TAG=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || echo "")
+          if [ -n "$PREV_TAG" ]; then
+            git log "${PREV_TAG}..${GITHUB_REF_NAME}" --pretty=format:"- %s" > "$RUNNER_TEMP/release_notes.md"
+          else
+            git log -n 20 --pretty=format:"- %s" > "$RUNNER_TEMP/release_notes.md"
+          fi
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: app/build/outputs/apk/release/mine-*.apk
-          generate_release_notes: true
+          generate_release_notes: false
+          body_path: ${{ runner.temp }}/release_notes.md

@@ -123,7 +123,8 @@ class UsernameRepository {
                     userRef,
                     mapOf(
                         FIELD_USERNAME to normalized,
-                        FIELD_USERNAME_UPDATED_AT to FieldValue.serverTimestamp()
+                        FIELD_USERNAME_UPDATED_AT to FieldValue.serverTimestamp(),
+                        FIELD_UPDATED_AT to FieldValue.serverTimestamp()
                     ),
                     SetOptions.merge()
                 )
@@ -136,6 +137,7 @@ class UsernameRepository {
     companion object {
         private const val FIELD_USERNAME = "username"
         private const val FIELD_USERNAME_UPDATED_AT = "usernameUpdatedAt"
+        private const val FIELD_UPDATED_AT = "updatedAt"
         private const val FIELD_UID = "uid"
         private const val COOLDOWN_DAYS = 14L
 
