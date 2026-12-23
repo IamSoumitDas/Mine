@@ -4,46 +4,59 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,10 +75,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -76,22 +89,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.soumit.mine.home.CreateScreen
-import com.soumit.mine.home.CreateStudentScreen
 import com.soumit.mine.home.HomeScreen
-import com.soumit.mine.home.HomeViewModel
 import com.soumit.mine.ui.theme.MineTheme
+import com.soumit.mine.update.UpdateRoute
 
 enum class AuthMode {
     SIGN_IN,
     SIGN_UP
-}
-
-enum class MainScreenState {
-    HOME,
-    CREATE,
-    CREATE_STUDENT
 }
 
 /**
@@ -103,65 +107,19 @@ fun AuthRoute(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var currentScreen by rememberSaveable { mutableStateOf(MainScreenState.HOME) }
-    val homeViewModel: HomeViewModel = viewModel()
-    val tuitionUiState by homeViewModel.uiState.collectAsState()
+    var showUpdates by rememberSaveable { mutableStateOf(false) }
 
     if (uiState.currentUser != null) {
-        when (currentScreen) {
-            MainScreenState.HOME -> {
-                HomeScreen(
-                    userName = uiState.currentUser?.displayName,
-                    userEmail = uiState.currentUser?.email,
-                    students = tuitionUiState.students,
-                    payments = tuitionUiState.payments,
-                    onNavigateToCreate = { currentScreen = MainScreenState.CREATE },
-                    onRescheduleStudent = { studentId, oldDay, newDay, newTime ->
-                        homeViewModel.updateStudentSchedule(studentId, oldDay, newDay, newTime)
-                    },
-                    onDeleteScheduleSlot = { studentId, day, startTime ->
-                        homeViewModel.deleteScheduleSlot(studentId, day, startTime)
-                    },
-                    onDeleteStudent = { id -> homeViewModel.deleteStudent(id) },
-                    onRecordPayment = { studentId, studentName, amount, date, notes ->
-                        homeViewModel.recordPayment(studentId, studentName, amount, date, notes)
-                    },
-                    onDeletePayment = { paymentId -> homeViewModel.deletePayment(paymentId) },
-                    onSignOut = { viewModel.signOut() },
-                    modifier = modifier
-                )
-            }
-            MainScreenState.CREATE -> {
-                CreateScreen(
-                    students = tuitionUiState.students,
-                    onBack = { currentScreen = MainScreenState.HOME },
-                    onNavigateToCreateStudent = { currentScreen = MainScreenState.CREATE_STUDENT },
-                    onRecordPayment = { studentId, studentName, amount, date, notes ->
-                        homeViewModel.recordPayment(studentId, studentName, amount, date, notes)
-                    },
-                    onAddScheduleSlot = { studentId, day, time, duration ->
-                        val student = tuitionUiState.students.find { it.id == studentId }
-                        if (student != null) {
-                            val updated = student.weeklySchedule + com.soumit.mine.home.DaySchedule(day = day, startTime = time, duration = duration)
-                            homeViewModel.addStudent(student.copy(weeklySchedule = updated))
-                        }
-                    },
-                    modifier = modifier
-                )
-            }
-            MainScreenState.CREATE_STUDENT -> {
-                CreateStudentScreen(
-                    onBack = { currentScreen = MainScreenState.CREATE },
-                    onSaveStudent = { student ->
-                        homeViewModel.addStudent(
-                            student = student,
-                            onSuccess = { currentScreen = MainScreenState.HOME }
-                        )
-                    },
-                    isLoading = tuitionUiState.isLoading,
-                    modifier = modifier
-                )
-            }
+        if (showUpdates) {
+            UpdateRoute(
+                onBack = { showUpdates = false },
+                modifier = modifier
+            )
+        } else {
+            HomeScreen(
+                modifier = modifier,
+                onSettingsClick = { showUpdates = true }
+            )
         }
     } else {
         AuthScreen(
@@ -178,7 +136,7 @@ fun AuthRoute(
 }
 
 /**
- * Pure Stateless AuthScreen composable, easily previewable and testable.
+ * Pure stateless Material 3 Expressive AuthScreen composable.
  */
 @Composable
 fun AuthScreen(
@@ -201,327 +159,422 @@ fun AuthScreen(
 
     val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
+    val colorScheme = MaterialTheme.colorScheme
 
     Surface(
         modifier = modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+        color = colorScheme.surface
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+            // Subtle expressive tonal ambient shapes
+            Box(
+                modifier = Modifier
+                    .size(260.dp)
+                    .offset(x = (-70).dp, y = (-80).dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .size(220.dp)
+                    .align(Alignment.BottomEnd)
+                    .offset(x = 80.dp, y = 70.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .imePadding()
                     .verticalScroll(scrollState)
-                    .padding(horizontal = 24.dp, vertical = 20.dp),
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Brand Emblem & Header
-                AuthHeader(authMode = authMode)
-
-                Spacer(modifier = Modifier.height(28.dp))
-
-                // Mode Selector Tab (Sign In vs Sign Up)
-                AuthModeSelector(
-                    selectedMode = authMode,
-                    onModeSelected = {
-                        authMode = it
-                        onDismissError()
-                    }
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // Error / Success Banners
-                AnimatedVisibility(
-                    visible = uiState.errorMessage != null,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
-                ) {
-                    uiState.errorMessage?.let { msg ->
-                        AuthMessageBanner(
-                            message = msg,
-                            isError = true,
-                            onDismiss = onDismissError,
-                            modifier = Modifier.padding(bottom = 16.dp)
-                        )
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = uiState.successMessage != null,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
-                ) {
-                    uiState.successMessage?.let { msg ->
-                        AuthMessageBanner(
-                            message = msg,
-                            isError = false,
-                            onDismiss = onDismissError,
-                            modifier = Modifier.padding(bottom = 16.dp)
-                        )
-                    }
-                }
-
-                // Input Fields: Name (Sign Up only)
-                AnimatedVisibility(
-                    visible = authMode == AuthMode.SIGN_UP,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
-                ) {
-                    Column {
-                        OutlinedTextField(
-                            value = name,
-                            onValueChange = { name = it },
-                            label = { Text("Full Name") },
-                            placeholder = { Text("John Doe") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Person,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Text,
-                                imeAction = ImeAction.Next
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                            )
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                    }
-                }
-
-                // Email
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text("Email Address") },
-                    placeholder = { Text("you@example.com") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Email,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Email,
-                        imeAction = ImeAction.Next
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    )
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Password
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Password") },
-                    placeholder = { Text("••••••••") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    },
-                    trailingIcon = {
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                            Icon(
-                                imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                contentDescription = if (passwordVisible) "Hide password" else "Show password"
-                            )
-                        }
-                    },
-                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = if (authMode == AuthMode.SIGN_UP) ImeAction.Next else ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onNext = { focusManager.moveFocus(FocusDirection.Down) },
-                        onDone = {
-                            focusManager.clearFocus()
-                            if (authMode == AuthMode.SIGN_IN) {
-                                onSignInEmail(email, password)
-                            }
-                        }
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                    )
-                )
-
-                // Confirm Password (Sign Up only)
-                AnimatedVisibility(
-                    visible = authMode == AuthMode.SIGN_UP,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
-                ) {
-                    Column {
-                        Spacer(modifier = Modifier.height(14.dp))
-                        OutlinedTextField(
-                            value = confirmPassword,
-                            onValueChange = { confirmPassword = it },
-                            label = { Text("Confirm Password") },
-                            placeholder = { Text("••••••••") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            },
-                            trailingIcon = {
-                                IconButton(onClick = { confirmPasswordVisible = !confirmPasswordVisible }) {
-                                    Icon(
-                                        imageVector = if (confirmPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                        contentDescription = if (confirmPasswordVisible) "Hide password" else "Show password"
-                                    )
-                                }
-                            },
-                            visualTransformation = if (confirmPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Password,
-                                imeAction = ImeAction.Done
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onDone = {
-                                    focusManager.clearFocus()
-                                    onSignUpEmail(name, email, password, confirmPassword)
-                                }
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                            )
-                        )
-                    }
-                }
-
-                // Forgot Password link for Sign In
-                if (authMode == AuthMode.SIGN_IN) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        contentAlignment = Alignment.CenterEnd
-                    ) {
-                        TextButton(
-                            onClick = { showForgotPasswordDialog = true }
-                        ) {
-                            Text(
-                                text = "Forgot Password?",
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            )
-                        }
-                    }
-                } else {
-                    Spacer(modifier = Modifier.height(20.dp))
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Primary Action Button
-                Button(
-                    onClick = {
-                        focusManager.clearFocus()
-                        if (authMode == AuthMode.SIGN_IN) {
-                            onSignInEmail(email, password)
-                        } else {
-                            onSignUpEmail(name, email, password, confirmPassword)
-                        }
-                    },
-                    enabled = !uiState.isLoading,
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
-                        .shadow(
-                            elevation = 8.dp,
-                            shape = RoundedCornerShape(16.dp),
-                            ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
-                            spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                        ),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
+                        .widthIn(max = 460.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    if (uiState.isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            strokeWidth = 2.5.dp
-                        )
-                    } else {
-                        Text(
-                            text = if (authMode == AuthMode.SIGN_IN) "Sign In" else "Create Account",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
-                            )
-                        )
-                    }
-                }
+                    Spacer(modifier = Modifier.height(16.dp))
 
-                Spacer(modifier = Modifier.height(36.dp))
+                    // Expressive Brand Emblem & Animated Header
+                    AuthHeader(authMode = authMode)
 
-                // Footer Prompt
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = if (authMode == AuthMode.SIGN_IN) "Don't have an account? " else "Already have an account? ",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = if (authMode == AuthMode.SIGN_IN) "Sign Up" else "Sign In",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        ),
-                        modifier = Modifier.clickable {
-                            authMode = if (authMode == AuthMode.SIGN_IN) AuthMode.SIGN_UP else AuthMode.SIGN_IN
-                            onDismissError()
+                    Spacer(modifier = Modifier.height(28.dp))
+
+                    // Expressive Pill Mode Selector
+                    AuthModeSelector(
+                        selectedMode = authMode,
+                        onModeSelected = {
+                            if (authMode != it) {
+                                authMode = it
+                                onDismissError()
+                            }
                         }
                     )
-                }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    // Elevated Expressive Form Container
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(32.dp),
+                        color = colorScheme.surfaceContainerLow,
+                        tonalElevation = 1.dp
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 24.dp)
+                        ) {
+                            // Error / Success Banners
+                            AnimatedVisibility(
+                                visible = uiState.errorMessage != null,
+                                enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+                                exit = shrinkVertically() + fadeOut()
+                            ) {
+                                uiState.errorMessage?.let { msg ->
+                                    AuthMessageBanner(
+                                        message = msg,
+                                        isError = true,
+                                        onDismiss = onDismissError,
+                                        modifier = Modifier.padding(bottom = 16.dp)
+                                    )
+                                }
+                            }
+
+                            AnimatedVisibility(
+                                visible = uiState.successMessage != null,
+                                enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+                                exit = shrinkVertically() + fadeOut()
+                            ) {
+                                uiState.successMessage?.let { msg ->
+                                    AuthMessageBanner(
+                                        message = msg,
+                                        isError = false,
+                                        onDismiss = onDismissError,
+                                        modifier = Modifier.padding(bottom = 16.dp)
+                                    )
+                                }
+                            }
+
+                            val fieldColors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = colorScheme.surfaceContainerLowest,
+                                unfocusedContainerColor = colorScheme.surfaceContainerLowest,
+                                focusedBorderColor = colorScheme.primary,
+                                unfocusedBorderColor = colorScheme.outlineVariant.copy(alpha = 0.8f),
+                                focusedLeadingIconColor = colorScheme.primary,
+                                unfocusedLeadingIconColor = colorScheme.onSurfaceVariant
+                            )
+
+                            // Full Name (Sign Up only)
+                            AnimatedVisibility(
+                                visible = authMode == AuthMode.SIGN_UP,
+                                enter = expandVertically(tween(240)) + fadeIn(tween(200)),
+                                exit = shrinkVertically(tween(200)) + fadeOut(tween(150))
+                            ) {
+                                Column {
+                                    OutlinedTextField(
+                                        value = name,
+                                        onValueChange = { name = it },
+                                        label = { Text("Full Name") },
+                                        placeholder = { Text("Alex Morgan") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Person,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(16.dp),
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Text,
+                                            imeAction = ImeAction.Next
+                                        ),
+                                        keyboardActions = KeyboardActions(
+                                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                                        ),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = fieldColors
+                                    )
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                }
+                            }
+
+                            // Email
+                            OutlinedTextField(
+                                value = email,
+                                onValueChange = { email = it },
+                                label = { Text("Email Address") },
+                                placeholder = { Text("you@example.com") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Email,
+                                        contentDescription = null
+                                    )
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Email,
+                                    imeAction = ImeAction.Next
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = fieldColors
+                            )
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            // Password
+                            OutlinedTextField(
+                                value = password,
+                                onValueChange = { password = it },
+                                label = { Text("Password") },
+                                placeholder = { Text("Minimum 6 characters") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Lock,
+                                        contentDescription = null
+                                    )
+                                },
+                                trailingIcon = {
+                                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                        Icon(
+                                            imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                            contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                                        )
+                                    }
+                                },
+                                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    imeAction = if (authMode == AuthMode.SIGN_IN) ImeAction.Done else ImeAction.Next
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                                    onDone = {
+                                        focusManager.clearFocus()
+                                        if (authMode == AuthMode.SIGN_IN && !uiState.isLoading) {
+                                            onSignInEmail(email, password)
+                                        }
+                                    }
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = fieldColors
+                            )
+
+                            // Confirm Password (Sign Up only)
+                            AnimatedVisibility(
+                                visible = authMode == AuthMode.SIGN_UP,
+                                enter = expandVertically(tween(240)) + fadeIn(tween(200)),
+                                exit = shrinkVertically(tween(200)) + fadeOut(tween(150))
+                            ) {
+                                Column {
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                    OutlinedTextField(
+                                        value = confirmPassword,
+                                        onValueChange = { confirmPassword = it },
+                                        label = { Text("Confirm Password") },
+                                        placeholder = { Text("Re-enter password") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Lock,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        trailingIcon = {
+                                            IconButton(onClick = { confirmPasswordVisible = !confirmPasswordVisible }) {
+                                                Icon(
+                                                    imageVector = if (confirmPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                                    contentDescription = if (confirmPasswordVisible) "Hide password" else "Show password"
+                                                )
+                                            }
+                                        },
+                                        visualTransformation = if (confirmPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(16.dp),
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Password,
+                                            imeAction = ImeAction.Done
+                                        ),
+                                        keyboardActions = KeyboardActions(
+                                            onDone = {
+                                                focusManager.clearFocus()
+                                                if (!uiState.isLoading) {
+                                                    onSignUpEmail(name, email, password, confirmPassword)
+                                                }
+                                            }
+                                        ),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = fieldColors
+                                    )
+                                }
+                            }
+
+                            // Forgot Password (Sign In only)
+                            if (authMode == AuthMode.SIGN_IN) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 6.dp),
+                                    contentAlignment = Alignment.CenterEnd
+                                ) {
+                                    TextButton(
+                                        onClick = { showForgotPasswordDialog = true },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = "Forgot password?",
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = colorScheme.primary
+                                            )
+                                        )
+                                    }
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.height(20.dp))
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            // Expressive Pill Primary Action Button with bouncy spring press
+                            val ctaInteraction = remember { MutableInteractionSource() }
+                            val ctaPressed by ctaInteraction.collectIsPressedAsState()
+                            val ctaScale by animateFloatAsState(
+                                targetValue = if (ctaPressed) 0.97f else 1f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                ),
+                                label = "cta_scale"
+                            )
+                            val ctaRadius by animateDpAsState(
+                                targetValue = if (ctaPressed) 18.dp else 28.dp,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                ),
+                                label = "cta_radius"
+                            )
+
+                            Button(
+                                onClick = {
+                                    focusManager.clearFocus()
+                                    if (authMode == AuthMode.SIGN_IN) {
+                                        onSignInEmail(email, password)
+                                    } else {
+                                        onSignUpEmail(name, email, password, confirmPassword)
+                                    }
+                                },
+                                enabled = !uiState.isLoading,
+                                interactionSource = ctaInteraction,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(56.dp)
+                                    .graphicsLayer {
+                                        scaleX = ctaScale
+                                        scaleY = ctaScale
+                                    },
+                                shape = RoundedCornerShape(ctaRadius),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colorScheme.primary,
+                                    contentColor = colorScheme.onPrimary
+                                ),
+                                elevation = ButtonDefaults.buttonElevation(
+                                    defaultElevation = 2.dp,
+                                    pressedElevation = 0.dp
+                                )
+                            ) {
+                                AnimatedContent(
+                                    targetState = uiState.isLoading,
+                                    transitionSpec = {
+                                        fadeIn(tween(180)) togetherWith fadeOut(tween(150))
+                                    },
+                                    label = "auth_cta_content"
+                                ) { loading ->
+                                    if (loading) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(22.dp),
+                                            color = colorScheme.onPrimary,
+                                            strokeWidth = 2.5.dp
+                                        )
+                                    } else {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Text(
+                                                text = if (authMode == AuthMode.SIGN_IN) "Sign In" else "Create Account",
+                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    letterSpacing = 0.2.sp
+                                                )
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // Expressive Footer Switch
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = if (authMode == AuthMode.SIGN_IN) "New here? " else "Already have an account? ",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = if (authMode == AuthMode.SIGN_IN) "Create an account" else "Sign in",
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.primary
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    authMode = if (authMode == AuthMode.SIGN_IN) AuthMode.SIGN_UP else AuthMode.SIGN_IN
+                                    onDismissError()
+                                }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
             }
         }
     }
@@ -531,76 +584,87 @@ fun AuthScreen(
             initialEmail = email,
             onDismiss = { showForgotPasswordDialog = false },
             onSendReset = { resetEmail ->
-                onForgotPassword(resetEmail)
                 showForgotPasswordDialog = false
+                onForgotPassword(resetEmail)
             }
         )
     }
 }
 
-/**
- * Top brand header with modern glowing emblem.
- */
 @Composable
 private fun AuthHeader(
     authMode: AuthMode,
     modifier: Modifier = Modifier
 ) {
+    val colorScheme = MaterialTheme.colorScheme
+    val badgeRotation by animateFloatAsState(
+        targetValue = if (authMode == AuthMode.SIGN_IN) 0f else 12f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "badge_rotation"
+    )
+    val badgeRadius by animateDpAsState(
+        targetValue = if (authMode == AuthMode.SIGN_IN) 24.dp else 36.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "badge_radius"
+    )
+
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Glowing brand emblem
-        Box(
+        Surface(
             modifier = Modifier
-                .size(72.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.primary,
-                            MaterialTheme.colorScheme.tertiary
-                        )
-                    )
-                ),
-            contentAlignment = Alignment.Center
+                .size(76.dp)
+                .graphicsLayer { rotationZ = badgeRotation },
+            shape = RoundedCornerShape(badgeRadius),
+            color = colorScheme.primaryContainer,
+            tonalElevation = 3.dp
         ) {
-            Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(36.dp)
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = "Mine Logo",
+                    tint = colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(36.dp)
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
         AnimatedContent(
             targetState = authMode,
             transitionSpec = {
-                (fadeIn(animationSpec = tween(220, delayMillis = 90)) +
-                        expandVertically(animationSpec = tween(220, delayMillis = 90)))
-                    .togetherWith(fadeOut(animationSpec = tween(90)))
+                fadeIn(tween(220, easing = FastOutSlowInEasing)) togetherWith
+                    fadeOut(tween(150))
             },
-            label = "AuthHeaderTitle"
+            label = "auth_header_text"
         ) { mode ->
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = if (mode == AuthMode.SIGN_IN) "Welcome Back" else "Create Account",
+                    text = if (mode == AuthMode.SIGN_IN) "Welcome back" else "Create your account",
                     style = MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 28.sp
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.75).sp
                     ),
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = colorScheme.onSurface,
+                    textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = if (mode == AuthMode.SIGN_IN)
-                        "Enter your credentials to access your account"
-                    else
-                        "Join Mine today to unlock all your features",
+                    text = if (mode == AuthMode.SIGN_IN) {
+                        "Sign in to continue to Mine"
+                    } else {
+                        "Set up your profile in a few seconds"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
             }
@@ -608,9 +672,6 @@ private fun AuthHeader(
     }
 }
 
-/**
- * Modern Segmented Pill selector between Sign In and Sign Up.
- */
 @Composable
 private fun AuthModeSelector(
     selectedMode: AuthMode,
@@ -620,23 +681,25 @@ private fun AuthModeSelector(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)
+            .height(54.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Row(
-            modifier = Modifier.padding(4.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             AuthSelectorTab(
-                text = "Sign In",
-                isSelected = selectedMode == AuthMode.SIGN_IN,
+                label = "Sign In",
+                selected = selectedMode == AuthMode.SIGN_IN,
                 onClick = { onModeSelected(AuthMode.SIGN_IN) },
                 modifier = Modifier.weight(1f)
             )
             AuthSelectorTab(
-                text = "Sign Up",
-                isSelected = selectedMode == AuthMode.SIGN_UP,
+                label = "Sign Up",
+                selected = selectedMode == AuthMode.SIGN_UP,
                 onClick = { onModeSelected(AuthMode.SIGN_UP) },
                 modifier = Modifier.weight(1f)
             )
@@ -646,49 +709,55 @@ private fun AuthModeSelector(
 
 @Composable
 private fun AuthSelectorTab(
-    text: String,
-    isSelected: Boolean,
+    label: String,
+    selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     val backgroundColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
-        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
-        label = "TabBackground"
+        targetValue = if (selected) colorScheme.primaryContainer else Color.Transparent,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "tab_bg"
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "tab_content"
+    )
+    val tabCorner by animateDpAsState(
+        targetValue = if (selected) 24.dp else 12.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "tab_corner"
     )
 
-    val textColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = tween(durationMillis = 200),
-        label = "TabTextColor"
-    )
-
-    Box(
+    Surface(
         modifier = modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(12.dp))
-            .background(backgroundColor)
+            .clip(RoundedCornerShape(tabCorner))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick
             ),
-        contentAlignment = Alignment.Center
+        shape = RoundedCornerShape(tabCorner),
+        color = backgroundColor
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                fontSize = 15.sp
-            ),
-            color = textColor
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = contentColor
+            )
+        }
     }
 }
 
-/**
- * Elegant Error / Success Banner.
- */
 @Composable
 private fun AuthMessageBanner(
     message: String,
@@ -696,29 +765,31 @@ private fun AuthMessageBanner(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     val containerColor = if (isError) {
-        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+        colorScheme.errorContainer
     } else {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+        colorScheme.primaryContainer
     }
-
     val contentColor = if (isError) {
-        MaterialTheme.colorScheme.onErrorContainer
+        colorScheme.onErrorContainer
     } else {
-        MaterialTheme.colorScheme.onPrimaryContainer
+        colorScheme.onPrimaryContainer
     }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = containerColor
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = if (isError) Icons.Default.ErrorOutline else Icons.Outlined.CheckCircle,
+                imageVector = if (isError) Icons.Rounded.ErrorOutline else Icons.Outlined.CheckCircle,
                 contentDescription = null,
                 tint = contentColor,
                 modifier = Modifier.size(20.dp)
@@ -738,7 +809,7 @@ private fun AuthMessageBanner(
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
-                    contentDescription = "Dismiss",
+                    contentDescription = "Dismiss message",
                     tint = contentColor,
                     modifier = Modifier.size(16.dp)
                 )
@@ -747,60 +818,148 @@ private fun AuthMessageBanner(
     }
 }
 
-/**
- * Dialog for sending password reset link.
- */
 @Composable
 fun ForgotPasswordDialog(
     initialEmail: String,
     onDismiss: () -> Unit,
     onSendReset: (String) -> Unit
 ) {
-    var email by rememberSaveable { mutableStateOf(initialEmail) }
+    var resetEmail by rememberSaveable { mutableStateOf(initialEmail) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.LockReset,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
         title = {
             Text(
-                text = "Reset Password",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                text = "Reset password",
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.SemiBold
+                )
             )
         },
         text = {
             Column {
                 Text(
-                    text = "Enter your registered email address and we'll send you a link to reset your password.",
+                    text = "Enter your email address and we'll send you a link to reset your password.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
+                    value = resetEmail,
+                    onValueChange = { resetEmail = it },
                     label = { Text("Email Address") },
-                    placeholder = { Text("you@example.com") },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    shape = RoundedCornerShape(16.dp),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Done
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         confirmButton = {
-            Button(
-                onClick = { onSendReset(email) },
-                shape = RoundedCornerShape(12.dp)
+            FilledTonalButton(
+                onClick = { onSendReset(resetEmail.trim()) },
+                shape = CircleShape
             ) {
-                Text("Send Reset Link")
+                Text("Send Link")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancel")
             }
-        },
-        shape = RoundedCornerShape(24.dp)
+        }
     )
+}
+
+@Composable
+private fun ForgotPasswordDialogCard(
+    initialEmail: String,
+    onDismiss: () -> Unit,
+    onSendReset: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var resetEmail by rememberSaveable { mutableStateOf(initialEmail) }
+    val colorScheme = MaterialTheme.colorScheme
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(24.dp),
+        shape = RoundedCornerShape(28.dp),
+        color = colorScheme.surfaceContainerHigh,
+        tonalElevation = 6.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.LockReset,
+                contentDescription = null,
+                tint = colorScheme.primary,
+                modifier = Modifier.size(28.dp)
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Reset password",
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Enter your email address and we'll send you a link to reset your password.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            OutlinedTextField(
+                value = resetEmail,
+                onValueChange = { resetEmail = it },
+                label = { Text("Email Address") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Email,
+                    imeAction = ImeAction.Done
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel")
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                FilledTonalButton(
+                    onClick = { onSendReset(resetEmail.trim()) },
+                    shape = CircleShape
+                ) {
+                    Text("Send Link")
+                }
+            }
+        }
+    }
 }
 
 // ==========================================
@@ -901,7 +1060,67 @@ fun AuthScreenErrorPreview() {
 @Composable
 fun ForgotPasswordDialogPreview() {
     MineTheme {
-        ForgotPasswordDialog(
+        ForgotPasswordDialogCard(
+            initialEmail = "alex@example.com",
+            onDismiss = {},
+            onSendReset = {}
+        )
+    }
+}
+
+@Preview(name = "Sign In - Success State", showBackground = true)
+@Composable
+fun AuthScreenSuccessPreview() {
+    MineTheme {
+        AuthScreen(
+            uiState = AuthUiState(
+                successMessage = "Password reset email sent to alex@example.com"
+            ),
+            onSignInEmail = { _, _ -> },
+            onSignUpEmail = { _, _, _, _ -> },
+            onForgotPassword = {},
+            onDismissError = {}
+        )
+    }
+}
+
+@Preview(name = "Sign Up - Loading", showBackground = true)
+@Composable
+fun AuthScreenSignUpLoadingPreview() {
+    MineTheme {
+        AuthScreen(
+            uiState = AuthUiState(isLoading = true),
+            initialMode = AuthMode.SIGN_UP,
+            onSignInEmail = { _, _ -> },
+            onSignUpEmail = { _, _, _, _ -> },
+            onForgotPassword = {},
+            onDismissError = {}
+        )
+    }
+}
+
+@Preview(name = "Sign Up - Error State", showBackground = true)
+@Composable
+fun AuthScreenSignUpErrorPreview() {
+    MineTheme {
+        AuthScreen(
+            uiState = AuthUiState(
+                errorMessage = "Passwords do not match"
+            ),
+            initialMode = AuthMode.SIGN_UP,
+            onSignInEmail = { _, _ -> },
+            onSignUpEmail = { _, _, _, _ -> },
+            onForgotPassword = {},
+            onDismissError = {}
+        )
+    }
+}
+
+@Preview(name = "Forgot Password Dialog - Dark", showBackground = true)
+@Composable
+fun ForgotPasswordDialogDarkPreview() {
+    MineTheme(darkTheme = true) {
+        ForgotPasswordDialogCard(
             initialEmail = "alex@example.com",
             onDismiss = {},
             onSendReset = {}
