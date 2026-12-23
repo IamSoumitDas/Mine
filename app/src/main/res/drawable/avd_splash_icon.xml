@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="108dp"
+            android:height="108dp"
+            android:viewportWidth="108"
+            android:viewportHeight="108">
+            <!-- Calendar body -->
+            <path
+                android:pathData="M40,36 H68 A7,7 0 0 1 75,43 V71 A7,7 0 0 1 68,78 H40 A7,7 0 0 1 33,71 V43 A7,7 0 0 1 40,36 Z"
+                android:strokeWidth="4.8"
+                android:strokeColor="#FFFFFFFF"
+                android:strokeLineJoin="round" />
+            <!-- Calendar pins -->
+            <path
+                android:pathData="M44,30 L44,40 M64,30 L64,40"
+                android:strokeWidth="4.8"
+                android:strokeColor="#FFFFFFFF"
+                android:strokeLineCap="round" />
+            <!-- Rotating Dual Sync Arcs -->
+            <group
+                android:name="sync_arcs"
+                android:pivotX="54"
+                android:pivotY="58">
+                <path
+                    android:pathData="M44.91,52.75 A10.5,10.5 0 0 1 63.09,52.75"
+                    android:strokeWidth="4.4"
+                    android:strokeColor="#B8FFFFFF"
+                    android:strokeLineCap="round" />
+                <path
+                    android:pathData="M63.09,63.25 A10.5,10.5 0 0 1 44.91,63.25"
+                    android:strokeWidth="4.4"
+                    android:strokeColor="#FFFFFFFF"
+                    android:strokeLineCap="round" />
+            </group>
+        </vector>
+    </aapt:attr>
+
+    <target android:name="sync_arcs">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="750"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="rotation"
+                android:valueFrom="0"
+                android:valueTo="360"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+</animated-vector>
