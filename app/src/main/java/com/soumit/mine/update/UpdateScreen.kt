@@ -2,6 +2,7 @@ package com.soumit.mine.update
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,14 +27,14 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -47,11 +48,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.soumit.mine.R
 import com.soumit.mine.ui.theme.MineTheme
 import java.io.File
 import java.util.Locale
@@ -60,12 +64,14 @@ import java.util.Locale
 fun UpdateRoute(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    isForcedUpdate: Boolean = false,
     updateViewModel: UpdateViewModel = viewModel()
 ) {
     val uiState by updateViewModel.uiState.collectAsState()
 
     UpdateScreen(
         uiState = uiState,
+        isForcedUpdate = isForcedUpdate,
         onBack = onBack,
         onCheckForUpdates = updateViewModel::checkForUpdates,
         onDownload = updateViewModel::startDownload,
@@ -77,7 +83,7 @@ fun UpdateRoute(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UpdateScreen(
     uiState: UpdateUiState,
@@ -88,25 +94,32 @@ fun UpdateScreen(
     onInstall: (File) -> Unit,
     onOpenInstallPermissionSettings: () -> Unit,
     onDismissPermissionGuidance: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isForcedUpdate: Boolean = false
 ) {
-    BackHandler(onBack = onBack)
+    if (isForcedUpdate) {
+        BackHandler(enabled = true) { /* Consume back while forced update is active */ }
+    } else {
+        BackHandler(onBack = onBack)
+    }
     val colorScheme = MaterialTheme.colorScheme
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = { Text("App Updates") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back"
-                        )
+            if (!isForcedUpdate) {
+                TopAppBar(
+                    title = { Text("App Updates") },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back"
+                            )
+                        }
                     }
-                }
-            )
+                )
+            }
         }
     ) { innerPadding ->
         Column(
@@ -115,73 +128,116 @@ fun UpdateScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Version Header Card
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(28.dp),
-                color = colorScheme.surfaceContainerLow,
-                tonalElevation = 1.dp
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
                 ) {
                     Surface(
                         modifier = Modifier.size(64.dp),
-                        shape = RoundedCornerShape(22.dp),
-                        color = colorScheme.primaryContainer
+                        shape = RoundedCornerShape(22.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.SystemUpdate,
+                            Image(
+                                painter = painterResource(R.drawable.ic_launcher_background),
                                 contentDescription = null,
-                                tint = colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(32.dp)
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Image(
+                                painter = painterResource(R.drawable.ic_launcher_foreground),
+                                contentDescription = "Mine Logo",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize()
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = "Mine",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                        color = colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Installed version ${uiState.currentVersionName.ifBlank { "1.0.0" }} (${uiState.currentVersionCode})",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(20.dp))
-                    FilledTonalButton(
-                        onClick = onCheckForUpdates,
-                        enabled = !uiState.isChecking && uiState.downloadStatus !is DownloadStatus.Progress,
-                        shape = CircleShape
-                    ) {
-                        if (uiState.isChecking) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Checking...")
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Check for Updates")
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column {
+                        Text(
+                            text = "Mine",
+                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                            color = colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Installed ${uiState.currentVersionName.ifBlank { "1.0.0" }}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                    if (uiState.updateInfo == null) {
+                        if (uiState.isUpToDate && !uiState.isChecking) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "You're up to date",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colorScheme.onSurface
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(20.dp))
+                        FilledTonalButton(
+                            onClick = onCheckForUpdates,
+                            enabled = !uiState.isChecking && uiState.downloadStatus !is DownloadStatus.Progress,
+                            shape = CircleShape
+                        ) {
+                            if (uiState.isChecking) {
+                                LoadingIndicator(
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Checking...")
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Check for Updates")
+                            }
+                        }
+                        val latestNotes = uiState.latestChangelog
+                        if (!latestNotes.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(20.dp))
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = "What's new",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = latestNotes,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
-            }
 
             // Permission Guidance Banner
             AnimatedVisibility(visible = uiState.showPermissionGuidance) {
@@ -259,50 +315,13 @@ fun UpdateScreen(
                 }
             }
 
-            // Up-to-date Card
-            if (uiState.isUpToDate && !uiState.isChecking && uiState.updateInfo == null) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    color = colorScheme.surfaceContainerLow
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = colorScheme.primary,
-                            modifier = Modifier.size(28.dp)
-                        )
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column {
-                            Text(
-                                text = "You're up to date",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = colorScheme.onSurface
-                            )
-                            Text(
-                                text = "No newer release is available on GitHub.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
             // Available Update Card
             val info = uiState.updateInfo
             if (info != null) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(28.dp),
-                    color = colorScheme.surfaceContainerLow,
-                    tonalElevation = 1.dp
+                    color = androidx.compose.ui.graphics.Color.Transparent
                 ) {
                     Column(
                         modifier = Modifier
@@ -315,67 +334,94 @@ fun UpdateScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = "Version ${info.versionName} available",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = colorScheme.onSurface
-                            )
-                            if (info.sizeBytes > 0L) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = formatBytes(info.sizeBytes),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colorScheme.onSurfaceVariant
+                                    text = "Version ${info.versionName} available",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = colorScheme.onSurface
                                 )
+                                if (info.sizeBytes > 0L) {
+                                    Text(
+                                        text = formatBytes(info.sizeBytes),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            when (val status = uiState.downloadStatus) {
+                                is DownloadStatus.Idle -> {
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Button(
+                                        onClick = onDownload,
+                                        shape = CircleShape
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Download,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Update")
+                                    }
+                                }
+                                is DownloadStatus.Progress -> {
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    OutlinedButton(
+                                        onClick = onCancelDownload,
+                                        shape = CircleShape
+                                    ) {
+                                        Text("Cancel")
+                                    }
+                                }
+                                is DownloadStatus.Completed -> {
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Button(
+                                        onClick = { onInstall(status.apkFile) },
+                                        shape = CircleShape
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.InstallMobile,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Install")
+                                    }
+                                }
+                                is DownloadStatus.Failed -> {
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Button(
+                                        onClick = onDownload,
+                                        shape = CircleShape
+                                    ) {
+                                        Text("Retry")
+                                    }
+                                }
                             }
                         }
 
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = colorScheme.surfaceContainerLowest
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Text(
-                                    text = "What's new",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = colorScheme.primary
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = info.changelog,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colorScheme.onSurfaceVariant
-                                )
-                            }
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "What's new",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = info.changelog,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colorScheme.onSurfaceVariant
+                            )
                         }
 
                         when (val status = uiState.downloadStatus) {
-                            is DownloadStatus.Idle -> {
-                                Button(
-                                    onClick = onDownload,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(52.dp),
-                                    shape = CircleShape
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Download,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Download Update")
-                                }
-                            }
+                            is DownloadStatus.Idle -> Unit
 
                             is DownloadStatus.Progress -> {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    LinearProgressIndicator(
+                                    LinearWavyProgressIndicator(
                                         progress = { status.progress },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(8.dp)
-                                            .clip(CircleShape)
+                                        modifier = Modifier.fillMaxWidth()
                                     )
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -396,33 +442,10 @@ fun UpdateScreen(
                                             color = colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    OutlinedButton(
-                                        onClick = onCancelDownload,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = CircleShape
-                                    ) {
-                                        Text("Cancel Download")
-                                    }
                                 }
                             }
 
-                            is DownloadStatus.Completed -> {
-                                Button(
-                                    onClick = { onInstall(status.apkFile) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(52.dp),
-                                    shape = CircleShape
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.InstallMobile,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Install Update")
-                                }
-                            }
+                            is DownloadStatus.Completed -> Unit
 
                             is DownloadStatus.Failed -> {
                                 Text(
@@ -432,15 +455,6 @@ fun UpdateScreen(
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                Button(
-                                    onClick = onDownload,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(52.dp),
-                                    shape = CircleShape
-                                ) {
-                                    Text("Retry Download")
-                                }
                             }
                         }
                     }
@@ -548,7 +562,8 @@ fun UpdateScreenUpToDatePreview() {
             uiState = UpdateUiState(
                 currentVersionName = "1.2.0",
                 currentVersionCode = 3,
-                isUpToDate = true
+                isUpToDate = true,
+                latestChangelog = previewUpdateInfo.changelog
             ),
             onBack = {},
             onCheckForUpdates = {},

@@ -1,5 +1,9 @@
 package com.soumit.mine.auth
 
+import android.graphics.Bitmap
+import android.util.Patterns
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -13,8 +17,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,6 +29,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,20 +54,23 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -66,10 +78,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,7 +93,10 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -89,13 +106,32 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.firebase.Firebase
+import com.google.firebase.firestore.firestore
+import com.soumit.mine.R
 import com.soumit.mine.home.HomeScreen
+import com.soumit.mine.settings.AppSettings
+import com.soumit.mine.settings.AvatarRepository
+import com.soumit.mine.settings.ProfileInfo
+import com.soumit.mine.settings.ProfileScreen
+import com.soumit.mine.settings.SettingsScreen
+import com.soumit.mine.settings.ThemeMode
+import com.soumit.mine.settings.UsernameRepository
 import com.soumit.mine.ui.theme.MineTheme
 import com.soumit.mine.update.UpdateRoute
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 enum class AuthMode {
     SIGN_IN,
     SIGN_UP
+}
+
+private enum class AppDestination {
+    HOME,
+    SETTINGS,
+    PROFILE,
+    UPDATES
 }
 
 /**
@@ -104,22 +140,236 @@ enum class AuthMode {
 @Composable
 fun AuthRoute(
     viewModel: AuthViewModel,
+    appSettings: AppSettings = AppSettings(),
+    onThemeModeChange: (ThemeMode) -> Unit = {},
+    onDynamicColorChange: (Boolean) -> Unit = {},
+    onAutoDownloadOnWifiChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var showUpdates by rememberSaveable { mutableStateOf(false) }
+    var destination by rememberSaveable { mutableStateOf(AppDestination.HOME) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val avatarRepo = remember(context) { AvatarRepository(context.applicationContext) }
+    val usernameRepo = remember { UsernameRepository() }
+    var avatarBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var username by remember { mutableStateOf<String?>(null) }
+    var isUploadingAvatar by remember { mutableStateOf(false) }
 
-    if (uiState.currentUser != null) {
-        if (showUpdates) {
-            UpdateRoute(
-                onBack = { showUpdates = false },
-                modifier = modifier
-            )
+    val currentUser = uiState.currentUser
+    LaunchedEffect(currentUser?.uid) {
+        val uid = currentUser?.uid
+        if (uid == null) {
+            avatarBitmap = null
+            username = null
         } else {
-            HomeScreen(
-                modifier = modifier,
-                onSettingsClick = { showUpdates = true }
-            )
+            avatarBitmap = avatarRepo.loadCachedAvatar(uid)
+            username = usernameRepo.getUsername(uid)
+            val synced = avatarRepo.syncAvatarFromFirestore(uid)
+            if (synced != null) {
+                avatarBitmap = synced
+            }
+        }
+    }
+
+    if (currentUser != null) {
+        BackHandler(enabled = destination != AppDestination.HOME) {
+            destination = when (destination) {
+                AppDestination.PROFILE, AppDestination.UPDATES -> AppDestination.SETTINGS
+                AppDestination.SETTINGS -> AppDestination.HOME
+                AppDestination.HOME -> AppDestination.HOME
+            }
+        }
+
+        AnimatedContent(
+            targetState = destination,
+            transitionSpec = {
+                val forward = targetState.ordinal > initialState.ordinal
+                if (forward) {
+                    (slideInHorizontally { it / 6 } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally { -it / 6 } + fadeOut(tween(180)))
+                } else {
+                    (slideInHorizontally { -it / 6 } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally { it / 6 } + fadeOut(tween(180)))
+                }
+            },
+            label = "app_destination_transition"
+        ) { target ->
+            when (target) {
+                AppDestination.HOME -> HomeScreen(
+                    modifier = modifier,
+                    onSettingsClick = { destination = AppDestination.SETTINGS }
+                )
+                AppDestination.SETTINGS -> SettingsScreen(
+                    userName = currentUser.displayName,
+                    userEmail = currentUser.email,
+                    avatarBitmap = avatarBitmap,
+                    appSettings = appSettings,
+                    onThemeModeChange = onThemeModeChange,
+                    onDynamicColorChange = onDynamicColorChange,
+                    onAutoDownloadOnWifiChange = onAutoDownloadOnWifiChange,
+                    onBack = { destination = AppDestination.HOME },
+                    onAccountClick = { destination = AppDestination.PROFILE },
+                    onUpdatesClick = { destination = AppDestination.UPDATES },
+                    onSignOutClick = {
+                        destination = AppDestination.HOME
+                        viewModel.signOut()
+                    },
+                    modifier = modifier
+                )
+                AppDestination.PROFILE -> ProfileScreen(
+                    profile = ProfileInfo(
+                        displayName = currentUser.displayName,
+                        username = username,
+                        email = currentUser.email,
+                        uid = currentUser.uid,
+                        isEmailVerified = currentUser.isEmailVerified,
+                        providerId = currentUser.providerData
+                            .firstOrNull { it.providerId != "firebase" }?.providerId
+                            ?: currentUser.providerId,
+                        createdAtMillis = currentUser.metadata?.creationTimestamp,
+                        lastSignInAtMillis = currentUser.metadata?.lastSignInTimestamp
+                    ),
+                    avatarBitmap = avatarBitmap,
+                    isUploadingAvatar = isUploadingAvatar,
+                    onAvatarSelected = { uri ->
+                        if (!isUploadingAvatar) {
+                            scope.launch {
+                                isUploadingAvatar = true
+                                avatarRepo.uploadAvatar(currentUser.uid, uri)
+                                    .onSuccess { bitmap ->
+                                        avatarBitmap = bitmap
+                                    }
+                                    .onFailure { error ->
+                                        Toast.makeText(
+                                            context,
+                                            error.localizedMessage ?: "Failed to update photo",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                isUploadingAvatar = false
+                            }
+                        }
+                    },
+                    onRemoveAvatar = {
+                        scope.launch {
+                            isUploadingAvatar = true
+                            avatarRepo.removeAvatar(currentUser.uid)
+                                .onSuccess { avatarBitmap = null }
+                                .onFailure { error ->
+                                    Toast.makeText(
+                                        context,
+                                        error.localizedMessage ?: "Failed to remove photo",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            isUploadingAvatar = false
+                        }
+                    },
+                    onBack = { destination = AppDestination.SETTINGS },
+                    onUpdateDisplayName = { newName ->
+                        viewModel.updateDisplayName(newName) { result ->
+                            result.onSuccess {
+                                Toast.makeText(context, "Name updated", Toast.LENGTH_SHORT).show()
+                            }.onFailure { error ->
+                                Toast.makeText(
+                                    context,
+                                    error.localizedMessage ?: "Failed to update name",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    },
+                    onUpdateUsername = { newUsername ->
+                        scope.launch {
+                            usernameRepo.claimUsername(currentUser.uid, newUsername)
+                                .onSuccess { claimed ->
+                                    username = claimed
+                                    Toast.makeText(context, "Username updated to @$claimed", Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure { error ->
+                                    Toast.makeText(
+                                        context,
+                                        error.localizedMessage ?: "Failed to update username",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                        }
+                    },
+                    onCheckUsernameAvailability = { candidate, onResult ->
+                        scope.launch {
+                            val available = usernameRepo.isUsernameAvailable(candidate).getOrDefault(true)
+                            onResult(available)
+                        }
+                    },
+                    onSuggestUsernames = { onSuggested ->
+                        scope.launch {
+                            val list = usernameRepo.suggestAvailableUsernames(
+                                displayName = currentUser.displayName,
+                                email = currentUser.email,
+                                count = 3
+                            )
+                            onSuggested(list)
+                        }
+                    },
+                    onResendVerificationEmail = {
+                        currentUser.sendEmailVerification()
+                            .addOnSuccessListener {
+                                Toast.makeText(
+                                    context,
+                                    "Verification email sent to ${currentUser.email}",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            .addOnFailureListener { error ->
+                                Toast.makeText(
+                                    context,
+                                    error.localizedMessage ?: "Failed to send verification email",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                    },
+                    onResetPasswordClick = {
+                        currentUser.email?.let { viewModel.sendPasswordReset(it) }
+                    },
+                    onSignOutClick = {
+                        destination = AppDestination.HOME
+                        viewModel.signOut()
+                    },
+                    onDeleteAccount = { password ->
+                        viewModel.deleteAccount(
+                            password = password,
+                            onBeforeDeleteAuth = { uid ->
+                                runCatching {
+                                    val db = com.google.firebase.Firebase.firestore
+                                    if (!username.isNullOrBlank()) {
+                                        db.collection("usernames").document(username!!).delete()
+                                    }
+                                    db.collection("users").document(uid).delete()
+                                    java.io.File(context.filesDir, "avatar_$uid.webp").delete()
+                                }
+                            },
+                            onResult = { result ->
+                                result.onSuccess {
+                                    destination = AppDestination.HOME
+                                    Toast.makeText(context, "Account deleted", Toast.LENGTH_SHORT).show()
+                                }.onFailure { error ->
+                                    Toast.makeText(
+                                        context,
+                                        error.localizedMessage ?: "Failed to delete account",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        )
+                    },
+                    modifier = modifier
+                )
+                AppDestination.UPDATES -> UpdateRoute(
+                    onBack = { destination = AppDestination.SETTINGS },
+                    modifier = modifier
+                )
+            }
         }
     } else {
         AuthScreen(
@@ -127,6 +377,22 @@ fun AuthRoute(
             onSignInEmail = { email, pass -> viewModel.signInWithEmail(email, pass) },
             onSignUpEmail = { name, email, pass, confirm ->
                 viewModel.signUpWithEmail(name, email, pass, confirm)
+            },
+            onCheckUsernameAvailability = { candidate, onResult ->
+                scope.launch {
+                    val available = usernameRepo.isUsernameAvailable(candidate).getOrDefault(true)
+                    onResult(available)
+                }
+            },
+            onSuggestUsernames = { displayName, emailAddr, onResult ->
+                scope.launch {
+                    val list = usernameRepo.suggestAvailableUsernames(
+                        displayName = displayName,
+                        email = emailAddr,
+                        count = 3
+                    )
+                    onResult(list)
+                }
             },
             onForgotPassword = { email -> viewModel.sendPasswordReset(email) },
             onDismissError = { viewModel.clearMessages() },
@@ -138,6 +404,7 @@ fun AuthRoute(
 /**
  * Pure stateless Material 3 Expressive AuthScreen composable.
  */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AuthScreen(
     uiState: AuthUiState,
@@ -146,10 +413,17 @@ fun AuthScreen(
     onSignInEmail: (email: String, pass: String) -> Unit,
     onSignUpEmail: (name: String, email: String, pass: String, confirm: String) -> Unit,
     onForgotPassword: (email: String) -> Unit,
-    onDismissError: () -> Unit
+    onDismissError: () -> Unit,
+    onCheckUsernameAvailability: (String, (Boolean) -> Unit) -> Unit = { _, cb -> cb(true) },
+    onSuggestUsernames: (displayName: String, email: String, (List<String>) -> Unit) -> Unit = { _, _, _ -> }
 ) {
     var authMode by rememberSaveable { mutableStateOf(initialMode) }
     var name by rememberSaveable { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf("") }
+    var hasEditedUsername by rememberSaveable { mutableStateOf(false) }
+    var isCheckingUsername by remember { mutableStateOf(false) }
+    var isUsernameAvailable by remember { mutableStateOf<Boolean?>(null) }
+    var usernameSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var confirmPassword by rememberSaveable { mutableStateOf("") }
@@ -166,37 +440,6 @@ fun AuthScreen(
         color = colorScheme.surface
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Subtle expressive tonal ambient shapes
-            Box(
-                modifier = Modifier
-                    .size(260.dp)
-                    .offset(x = (-70).dp, y = (-80).dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                colorScheme.primaryContainer.copy(alpha = 0.55f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-            )
-            Box(
-                modifier = Modifier
-                    .size(220.dp)
-                    .align(Alignment.BottomEnd)
-                    .offset(x = 80.dp, y = 70.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                colorScheme.tertiaryContainer.copy(alpha = 0.45f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-            )
-
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -317,6 +560,79 @@ fun AuthScreen(
                                 }
                             }
 
+                            // Auto-fill username from email prefix when user hasn't customized it
+                            LaunchedEffect(email, authMode) {
+                                if (authMode == AuthMode.SIGN_UP && !hasEditedUsername) {
+                                    val prefix = email.substringBefore('@')
+                                        .lowercase()
+                                        .replace(Regex("[^a-z0-9._]"), "")
+                                        .trim('.')
+                                        .take(20)
+                                    if (prefix.length >= 3) {
+                                        username = prefix
+                                    }
+                                }
+                            }
+
+                            // Debounced username availability check & Gmail-style suggestions
+                            LaunchedEffect(username, authMode) {
+                                if (authMode != AuthMode.SIGN_UP) return@LaunchedEffect
+                                val validationError = UsernameRepository.validate(username)
+                                if (username.isEmpty() || validationError != null) {
+                                    isCheckingUsername = false
+                                    isUsernameAvailable = null
+                                    usernameSuggestions = emptyList()
+                                    return@LaunchedEffect
+                                }
+                                isCheckingUsername = true
+                                delay(450L)
+                                val snapshot = username
+                                onCheckUsernameAvailability(snapshot) { available ->
+                                    if (username == snapshot) {
+                                        isCheckingUsername = false
+                                        isUsernameAvailable = available
+                                        if (available) {
+                                            usernameSuggestions = emptyList()
+                                        } else {
+                                            onSuggestUsernames(name, email) { suggestions ->
+                                                if (username == snapshot) {
+                                                    usernameSuggestions = suggestions
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            val isEmailValid = email.isNotBlank() &&
+                                Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()
+                            val showEmailError = email.contains('@') && !isEmailValid
+                            val passwordStrength = when {
+                                password.isEmpty() -> 0
+                                password.length < 6 -> 1
+                                password.length >= 10 &&
+                                    password.any(Char::isUpperCase) &&
+                                    password.any(Char::isDigit) -> 3
+                                password.length >= 8 &&
+                                    (password.any(Char::isDigit) || password.any(Char::isUpperCase)) -> 2
+                                else -> 1
+                            }
+                            val passwordsMatch = confirmPassword.isNotEmpty() && password == confirmPassword
+                            val showConfirmError = confirmPassword.isNotEmpty() && password != confirmPassword
+                            val isSignUpUsernameValid =
+                                UsernameRepository.validate(username) == null &&
+                                    isUsernameAvailable == true &&
+                                    !isCheckingUsername
+                            val isFormValid = if (authMode == AuthMode.SIGN_IN) {
+                                isEmailValid && password.isNotEmpty()
+                            } else {
+                                name.trim().isNotEmpty() &&
+                                    isEmailValid &&
+                                    isSignUpUsernameValid &&
+                                    password.length >= 6 &&
+                                    passwordsMatch
+                            }
+
                             // Email
                             OutlinedTextField(
                                 value = email,
@@ -328,6 +644,12 @@ fun AuthScreen(
                                         imageVector = Icons.Outlined.Email,
                                         contentDescription = null
                                     )
+                                },
+                                isError = showEmailError,
+                                supportingText = if (showEmailError) {
+                                    { Text("Enter a valid email address") }
+                                } else {
+                                    null
                                 },
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
@@ -343,6 +665,101 @@ fun AuthScreen(
                             )
 
                             Spacer(modifier = Modifier.height(14.dp))
+
+                            // Username (Sign Up only, placed below Email)
+                            AnimatedVisibility(
+                                visible = authMode == AuthMode.SIGN_UP,
+                                enter = expandVertically(tween(240)) + fadeIn(tween(200)),
+                                exit = shrinkVertically(tween(200)) + fadeOut(tween(150))
+                            ) {
+                                Column {
+                                    val signUpUsernameError = UsernameRepository.validate(username)
+                                    val isTaken = isUsernameAvailable == false && signUpUsernameError == null
+                                    OutlinedTextField(
+                                        value = username,
+                                        onValueChange = {
+                                            hasEditedUsername = true
+                                            username = it.lowercase().filterNot(Char::isWhitespace)
+                                        },
+                                        label = { Text("Username") },
+                                        placeholder = { Text("alex_morgan") },
+                                        prefix = { Text("@") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.AlternateEmail,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        trailingIcon = {
+                                            when {
+                                                isCheckingUsername -> {
+                                                    LoadingIndicator(
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                                isUsernameAvailable == true && signUpUsernameError == null -> {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.CheckCircle,
+                                                        contentDescription = "Available",
+                                                        tint = colorScheme.primary
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        isError = (username.isNotEmpty() && signUpUsernameError != null) || isTaken,
+                                        supportingText = when {
+                                            username.isNotEmpty() && signUpUsernameError != null -> {
+                                                { Text(signUpUsernameError) }
+                                            }
+                                            isTaken -> {
+                                                { Text("@$username is already taken") }
+                                            }
+                                            isUsernameAvailable == true && signUpUsernameError == null -> {
+                                                { Text("@$username is available", color = colorScheme.primary) }
+                                            }
+                                            else -> null
+                                        },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(16.dp),
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Ascii,
+                                            imeAction = ImeAction.Next
+                                        ),
+                                        keyboardActions = KeyboardActions(
+                                            onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                                        ),
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = fieldColors
+                                    )
+                                    AnimatedVisibility(visible = isTaken && usernameSuggestions.isNotEmpty()) {
+                                        Column(modifier = Modifier.padding(top = 6.dp)) {
+                                            Text(
+                                                text = "Available suggestions:",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colorScheme.onSurfaceVariant
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                usernameSuggestions.forEach { suggestion ->
+                                                    AssistChip(
+                                                        onClick = {
+                                                            hasEditedUsername = true
+                                                            username = suggestion
+                                                            isUsernameAvailable = true
+                                                            usernameSuggestions = emptyList()
+                                                        },
+                                                        label = { Text("@$suggestion") }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                }
+                            }
 
                             // Password
                             OutlinedTextField(
@@ -375,14 +792,46 @@ fun AuthScreen(
                                     onNext = { focusManager.moveFocus(FocusDirection.Down) },
                                     onDone = {
                                         focusManager.clearFocus()
-                                        if (authMode == AuthMode.SIGN_IN && !uiState.isLoading) {
-                                            onSignInEmail(email, password)
+                                        if (authMode == AuthMode.SIGN_IN && !uiState.isLoading && isFormValid) {
+                                            onSignInEmail(email.trim(), password)
                                         }
                                     }
                                 ),
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = fieldColors
                             )
+
+                            // Password Strength Indicator (Sign Up only)
+                            AnimatedVisibility(visible = authMode == AuthMode.SIGN_UP && password.isNotEmpty()) {
+                                val (label, color, progress) = when (passwordStrength) {
+                                    3 -> Triple("Strong", colorScheme.primary, 1f)
+                                    2 -> Triple("Fair", colorScheme.tertiary, 0.66f)
+                                    else -> Triple("Weak", colorScheme.error, 0.33f)
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp, start = 4.dp, end = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    LinearProgressIndicator(
+                                        progress = { progress },
+                                        color = color,
+                                        trackColor = colorScheme.surfaceVariant,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(4.dp)
+                                            .clip(CircleShape)
+                                    )
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = color,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
 
                             // Confirm Password (Sign Up only)
                             AnimatedVisibility(
@@ -411,6 +860,14 @@ fun AuthScreen(
                                                 )
                                             }
                                         },
+                                        isError = showConfirmError,
+                                        supportingText = when {
+                                            showConfirmError -> { { Text("Passwords don't match") } }
+                                            passwordsMatch -> {
+                                                { Text("Passwords match", color = colorScheme.primary) }
+                                            }
+                                            else -> null
+                                        },
                                         visualTransformation = if (confirmPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                                         singleLine = true,
                                         shape = RoundedCornerShape(16.dp),
@@ -421,8 +878,8 @@ fun AuthScreen(
                                         keyboardActions = KeyboardActions(
                                             onDone = {
                                                 focusManager.clearFocus()
-                                                if (!uiState.isLoading) {
-                                                    onSignUpEmail(name, email, password, confirmPassword)
+                                                if (!uiState.isLoading && isFormValid) {
+                                                    onSignUpEmail(name.trim(), email.trim(), password, confirmPassword)
                                                 }
                                             }
                                         ),
@@ -483,12 +940,12 @@ fun AuthScreen(
                                 onClick = {
                                     focusManager.clearFocus()
                                     if (authMode == AuthMode.SIGN_IN) {
-                                        onSignInEmail(email, password)
+                                        onSignInEmail(email.trim(), password)
                                     } else {
-                                        onSignUpEmail(name, email, password, confirmPassword)
+                                        onSignUpEmail(name.trim(), email.trim(), password, confirmPassword)
                                     }
                                 },
-                                enabled = !uiState.isLoading,
+                                enabled = !uiState.isLoading && isFormValid,
                                 interactionSource = ctaInteraction,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -515,10 +972,9 @@ fun AuthScreen(
                                     label = "auth_cta_content"
                                 ) { loading ->
                                     if (loading) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(22.dp),
-                                            color = colorScheme.onPrimary,
-                                            strokeWidth = 2.5.dp
+                                        LoadingIndicator(
+                                            modifier = Modifier.size(24.dp),
+                                            color = colorScheme.onPrimary
                                         )
                                     } else {
                                         Row(
@@ -623,15 +1079,20 @@ private fun AuthHeader(
                 .size(76.dp)
                 .graphicsLayer { rotationZ = badgeRotation },
             shape = RoundedCornerShape(badgeRadius),
-            color = colorScheme.primaryContainer,
             tonalElevation = 3.dp
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
+                Image(
+                    painter = painterResource(R.drawable.ic_launcher_background),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Image(
+                    painter = painterResource(R.drawable.ic_launcher_foreground),
                     contentDescription = "Mine Logo",
-                    tint = colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(36.dp)
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
         }

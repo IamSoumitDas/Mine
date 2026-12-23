@@ -1,7 +1,9 @@
 package com.soumit.mine.update
 
 import android.app.Application
+import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -10,11 +12,13 @@ import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class UpdateViewModel(application: Application) : AndroidViewModel(application) {
@@ -24,10 +28,27 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
     private val _uiState = MutableStateFlow(UpdateUiState())
     val uiState: StateFlow<UpdateUiState> = _uiState.asStateFlow()
 
+    private var autoUpdateEnabled = false
+    private var autoInstallTriggeredForFile: String? = null
+
     init {
         loadCurrentVersion()
         observeRepository()
         checkForUpdates()
+    }
+
+    fun enableAutoUpdate() {
+        autoUpdateEnabled = true
+        val state = _uiState.value
+        if (state.updateInfo != null && state.downloadStatus is DownloadStatus.Idle) {
+            startDownload()
+        } else if (state.downloadStatus is DownloadStatus.Completed) {
+            val file = state.downloadStatus.apkFile
+            if (autoInstallTriggeredForFile != file.absolutePath) {
+                autoInstallTriggeredForFile = file.absolutePath
+                installApk(file)
+            }
+        }
     }
 
     private fun loadCurrentVersion() {
@@ -61,8 +82,20 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         viewModelScope.launch {
+            repository.latestChangelog.collect { changelog ->
+                _uiState.update { it.copy(latestChangelog = changelog) }
+            }
+        }
+        viewModelScope.launch {
             repository.downloadStatus.collect { status ->
                 _uiState.update { it.copy(downloadStatus = status) }
+                if (autoUpdateEnabled && status is DownloadStatus.Completed) {
+                    val path = status.apkFile.absolutePath
+                    if (autoInstallTriggeredForFile != path) {
+                        autoInstallTriggeredForFile = path
+                        installApk(status.apkFile)
+                    }
+                }
             }
         }
     }
@@ -87,6 +120,11 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
                             updateInfo = info,
                             isUpToDate = info == null
                         )
+                    }
+                    if (autoUpdateEnabled && info != null &&
+                        _uiState.value.downloadStatus is DownloadStatus.Idle
+                    ) {
+                        startDownload()
                     }
                 },
                 onFailure = { error ->
@@ -119,6 +157,56 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
         }
         _uiState.update { it.copy(showPermissionGuidance = false, installError = null) }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            viewModelScope.launch {
+                installWithPackageInstaller(ctx, apkFile)
+            }
+        } else {
+            installWithActionView(ctx, apkFile)
+        }
+    }
+
+    private suspend fun installWithPackageInstaller(ctx: Application, apkFile: File) =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val packageInstaller = ctx.packageManager.packageInstaller
+                val params = PackageInstaller.SessionParams(
+                    PackageInstaller.SessionParams.MODE_FULL_INSTALL
+                ).apply {
+                    setAppPackageName(ctx.packageName)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        setRequireUserAction(
+                            PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED
+                        )
+                    }
+                }
+
+                val sessionId = packageInstaller.createSession(params)
+                packageInstaller.openSession(sessionId).use { session ->
+                    apkFile.inputStream().use { input ->
+                        session.openWrite("base.apk", 0, apkFile.length()).use { output ->
+                            input.copyTo(output)
+                            session.fsync(output)
+                        }
+                    }
+
+                    val intent = Intent(ctx, InstallResultReceiver::class.java)
+                    val pendingIntent = PendingIntent.getBroadcast(
+                        ctx,
+                        sessionId,
+                        intent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                    )
+                    session.commit(pendingIntent.intentSender)
+                }
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(installError = error.localizedMessage ?: "Unable to start update install")
+                }
+            }
+        }
+
+    private fun installWithActionView(ctx: Application, apkFile: File) {
         runCatching {
             val apkUri = FileProvider.getUriForFile(
                 ctx,

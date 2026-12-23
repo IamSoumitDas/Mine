@@ -27,6 +27,9 @@ class GitHubAppUpdateRepository(
     private val _latestUpdateInfo = MutableStateFlow<AppUpdateInfo?>(null)
     val latestUpdateInfo: StateFlow<AppUpdateInfo?> = _latestUpdateInfo.asStateFlow()
 
+    private val _latestChangelog = MutableStateFlow<String?>(null)
+    val latestChangelog: StateFlow<String?> = _latestChangelog.asStateFlow()
+
     private val _downloadStatus = MutableStateFlow<DownloadStatus>(DownloadStatus.Idle)
     val downloadStatus: StateFlow<DownloadStatus> = _downloadStatus.asStateFlow()
 
@@ -57,6 +60,7 @@ class GitHubAppUpdateRepository(
                 val json = JSONObject(responseBody)
                 val tagName = json.optString("tag_name", "")
                 val body = json.optString("body", "")
+                _latestChangelog.value = body.trim().ifBlank { null }
                 val assetsArray = json.optJSONArray("assets")
 
                 var apkName: String? = null

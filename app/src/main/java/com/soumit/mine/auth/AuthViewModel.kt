@@ -151,6 +151,61 @@ class AuthViewModel(
         }
     }
 
+    fun updateDisplayName(newName: String, onResult: (Result<Unit>) -> Unit = {}) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) {
+            onResult(Result.failure(IllegalArgumentException("Name cannot be empty")))
+            return
+        }
+        val user = auth.currentUser
+        if (user == null) {
+            onResult(Result.failure(IllegalStateException("Not signed in")))
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                val updates = userProfileChangeRequest { displayName = trimmed }
+                user.updateProfile(updates).await()
+                _uiState.update { it.copy(currentUser = auth.currentUser) }
+            }.onSuccess {
+                onResult(Result.success(Unit))
+            }.onFailure { e ->
+                onResult(Result.failure(e))
+            }
+        }
+    }
+
+    fun deleteAccount(
+        password: String,
+        onBeforeDeleteAuth: suspend (uid: String) -> Unit = {},
+        onResult: (Result<Unit>) -> Unit = {}
+    ) {
+        val user = auth.currentUser
+        val email = user?.email
+        if (user == null || email.isNullOrBlank()) {
+            onResult(Result.failure(IllegalStateException("Not signed in")))
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(email, password)
+                user.reauthenticate(credential).await()
+                onBeforeDeleteAuth(user.uid)
+                user.delete().await()
+                _uiState.update {
+                    AuthUiState(
+                        currentUser = null,
+                        successMessage = "Account deleted"
+                    )
+                }
+            }.onSuccess {
+                onResult(Result.success(Unit))
+            }.onFailure { e ->
+                onResult(Result.failure(e))
+            }
+        }
+    }
+
     fun signOut() {
         auth.signOut()
         _uiState.update {

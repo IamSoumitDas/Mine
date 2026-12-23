@@ -27,6 +27,7 @@ data class UpdateUiState(
     val isChecking: Boolean = false,
     val updateInfo: AppUpdateInfo? = null,
     val isUpToDate: Boolean = false,
+    val latestChangelog: String? = null,
     val downloadStatus: DownloadStatus = DownloadStatus.Idle,
     val errorMessage: String? = null,
     val showPermissionGuidance: Boolean = false,
