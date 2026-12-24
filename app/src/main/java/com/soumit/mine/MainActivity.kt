@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.soumit.mine.auth.AuthRoute
 import com.soumit.mine.auth.AuthScreen
 import com.soumit.mine.auth.AuthUiState
 import com.soumit.mine.auth.AuthViewModel
@@ -55,7 +54,7 @@ class MainActivity : ComponentActivity() {
 
             MineTheme(
                 darkTheme = darkTheme,
-                dynamicColor = appSettings.dynamicColor
+                dynamicColor = appSettings.dynamicColor,
             ) {
                 val authViewModel: AuthViewModel = viewModel()
                 val authUiState by authViewModel.uiState.collectAsState()
@@ -67,8 +66,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 LaunchedEffect(authUiState.currentUser?.uid) {
-                    val uid = authUiState.currentUser?.uid
-                    if (uid != null) {
+                    authUiState.currentUser?.uid?.let { uid ->
                         DeltaSyncEngine.getInstance(applicationContext).syncAll(uid)
                     }
                 }
@@ -87,7 +85,7 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.weight(1f)
                             )
                         } else {
-                            AuthRoute(
+                            MineApp(
                                 viewModel = authViewModel,
                                 appSettings = appSettings,
                                 onThemeModeChange = { mode ->

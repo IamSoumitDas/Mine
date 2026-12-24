@@ -18,7 +18,8 @@ data class AuthUiState(
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null,
-    val currentUser: FirebaseUser? = null
+    val currentUser: FirebaseUser? = null,
+    val pendingProfilePhotoSetup: Boolean = false,
 )
 
 class AuthViewModel(
@@ -39,7 +40,6 @@ class AuthViewModel(
     }
 
     override fun onCleared() {
-        super.onCleared()
         auth.removeAuthStateListener(authStateListener)
     }
 
@@ -91,12 +91,19 @@ class AuthViewModel(
         }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, successMessage = null) }
+            _uiState.update {
+                it.copy(
+                    isLoading = true,
+                    pendingProfilePhotoSetup = true,
+                    errorMessage = null,
+                    successMessage = null
+                )
+            }
             try {
                 val result = auth.createUserWithEmailAndPassword(trimmedEmail, pass).await()
                 val user = result.user
 
-                if (trimmedName.isNotEmpty() && user != null) {
+                if (trimmedName.isNotEmpty() && (user != null)) {
                     val profileUpdates = userProfileChangeRequest {
                         displayName = trimmedName
                     }
@@ -107,6 +114,7 @@ class AuthViewModel(
                     it.copy(
                         isLoading = false,
                         currentUser = auth.currentUser ?: user,
+                        pendingProfilePhotoSetup = true,
                         errorMessage = null,
                         successMessage = "Account created successfully!"
                     )
@@ -115,6 +123,7 @@ class AuthViewModel(
                 _uiState.update {
                     it.copy(
                         isLoading = false,
+                        pendingProfilePhotoSetup = false,
                         errorMessage = formatAuthError(e)
                     )
                 }
@@ -214,6 +223,10 @@ class AuthViewModel(
                 successMessage = "Signed out"
             )
         }
+    }
+
+    fun completeProfilePhotoSetup() {
+        _uiState.update { it.copy(pendingProfilePhotoSetup = false) }
     }
 
     fun clearMessages() {

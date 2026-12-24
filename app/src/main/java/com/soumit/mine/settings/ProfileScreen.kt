@@ -472,11 +472,8 @@ fun ProfileScreen(
                                     modifier = Modifier.fillMaxSize()
                                 )
                             } else {
-                                val initial = profile.displayName?.trim()?.firstOrNull()
-                                    ?: profile.email?.trim()?.firstOrNull()
-                                    ?: 'U'
                                 Text(
-                                    text = initial.uppercaseChar().toString(),
+                                    text = com.soumit.mine.ui.components.userInitials(profile.displayName, profile.email),
                                     style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                                     color = colorScheme.onPrimaryContainer
                                 )
