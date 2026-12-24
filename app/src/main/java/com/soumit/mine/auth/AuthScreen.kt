@@ -172,7 +172,8 @@ fun AuthScreen(
                     .imePadding()
                     .verticalScroll(scrollState)
                     .padding(horizontal = 20.dp, vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
                 Column(
                     modifier = Modifier
@@ -727,34 +728,6 @@ fun AuthScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    // Expressive Footer Switch
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = if (authMode == AuthMode.SIGN_IN) "New here? " else "Already have an account? ",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = if (authMode == AuthMode.SIGN_IN) "Create an account" else "Sign in",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = colorScheme.primary
-                            ),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    authMode = if (authMode == AuthMode.SIGN_IN) AuthMode.SIGN_UP else AuthMode.SIGN_IN
-                                    onDismissError()
-                                }
-                                .padding(horizontal = 4.dp, vertical = 2.dp)
-                        )
-                    }
-
                     Spacer(modifier = Modifier.height(16.dp))
                 }
             }
@@ -787,24 +760,17 @@ private fun AuthHeader(
         ),
         label = "badge_rotation"
     )
-    val badgeRadius by animateDpAsState(
-        targetValue = if (authMode == AuthMode.SIGN_IN) 24.dp else 36.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
-        ),
-        label = "badge_radius"
-    )
 
-    Column(
+    Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
     ) {
         Surface(
             modifier = Modifier
                 .size(76.dp)
                 .graphicsLayer { rotationZ = badgeRotation },
-            shape = RoundedCornerShape(badgeRadius),
+            shape = CircleShape,
             tonalElevation = 3.dp
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -823,7 +789,7 @@ private fun AuthHeader(
             }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.width(16.dp))
 
         AnimatedContent(
             targetState = authMode,
@@ -833,7 +799,7 @@ private fun AuthHeader(
             },
             label = "auth_header_text"
         ) { mode ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(horizontalAlignment = Alignment.Start) {
                 Text(
                     text = if (mode == AuthMode.SIGN_IN) "Welcome back" else "Create your account",
                     style = MaterialTheme.typography.headlineMedium.copy(
@@ -841,7 +807,7 @@ private fun AuthHeader(
                         letterSpacing = (-0.75).sp
                     ),
                     color = colorScheme.onSurface,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Start
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -852,7 +818,7 @@ private fun AuthHeader(
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Start
                 )
             }
         }

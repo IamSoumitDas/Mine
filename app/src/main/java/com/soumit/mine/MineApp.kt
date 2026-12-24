@@ -26,7 +26,10 @@ import com.google.firebase.firestore.firestore
 import com.soumit.mine.auth.AuthScreen
 import com.soumit.mine.auth.AuthViewModel
 import com.soumit.mine.auth.ProfilePictureSetupScreen
+import com.soumit.mine.home.CreateRecurringEventScreen
+import com.soumit.mine.home.CreateScreen
 import com.soumit.mine.home.HomeScreen
+import com.soumit.mine.home.RecurringEventRepository
 import com.soumit.mine.settings.AppSettings
 import com.soumit.mine.settings.AvatarRepository
 import com.soumit.mine.settings.ProfileInfo
@@ -41,6 +44,8 @@ import java.io.File
 
 private enum class AppDestination {
     HOME,
+    CREATE,
+    CREATE_RECURRING_EVENT,
     SETTINGS,
     PROFILE,
     UPDATES
@@ -65,11 +70,18 @@ fun MineApp(
     val scope = rememberCoroutineScope()
     val avatarRepo = remember(context) { AvatarRepository(context.applicationContext) }
     val usernameRepo = remember { UsernameRepository() }
+    val recurringEventRepo = remember(context) { RecurringEventRepository(context.applicationContext) }
     var avatarBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var username by remember { mutableStateOf<String?>(null) }
     var isUploadingAvatar by remember { mutableStateOf(value = false) }
+    var isCreatingEvent by remember { mutableStateOf(value = false) }
 
     val currentUser = uiState.currentUser
+    val recurringEventsFlow = remember(currentUser?.uid) {
+        currentUser?.uid?.let { recurringEventRepo.observeEvents(it) }
+    }
+    val recurringEvents by (recurringEventsFlow?.collectAsState(initial = emptyList())
+        ?: remember { mutableStateOf(emptyList()) })
     LaunchedEffect(currentUser?.uid) {
         val uid = currentUser?.uid
         if (uid == null) {
@@ -131,8 +143,9 @@ fun MineApp(
     } else if (currentUser != null) {
         BackHandler(enabled = destination != AppDestination.HOME) {
             destination = when (destination) {
+                AppDestination.CREATE_RECURRING_EVENT -> AppDestination.CREATE
                 AppDestination.PROFILE, AppDestination.UPDATES -> AppDestination.SETTINGS
-                AppDestination.SETTINGS -> AppDestination.HOME
+                AppDestination.CREATE, AppDestination.SETTINGS -> AppDestination.HOME
                 AppDestination.HOME -> AppDestination.HOME
             }
         }
@@ -154,7 +167,52 @@ fun MineApp(
             when (target) {
                 AppDestination.HOME -> HomeScreen(
                     modifier = modifier,
-                    onSettingsClick = { destination = AppDestination.SETTINGS }
+                    events = recurringEvents,
+                    onSettingsClick = { destination = AppDestination.SETTINGS },
+                    onCreateClick = { destination = AppDestination.CREATE },
+                    onMarkDone = { event ->
+                        scope.launch {
+                            recurringEventRepo.markDone(currentUser.uid, event)
+                                .onFailure { error ->
+                                    Toast.makeText(
+                                        context,
+                                        error.localizedMessage ?: "Saved locally; sync failed",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                        }
+                    }
+                )
+                AppDestination.CREATE -> CreateScreen(
+                    modifier = modifier,
+                    onBack = { destination = AppDestination.HOME },
+                    onRecurringEventClick = { destination = AppDestination.CREATE_RECURRING_EVENT }
+                )
+                AppDestination.CREATE_RECURRING_EVENT -> CreateRecurringEventScreen(
+                    modifier = modifier,
+                    isSaving = isCreatingEvent,
+                    onBack = { destination = AppDestination.CREATE },
+                    onCreate = { name, intervalValue, intervalUnit ->
+                        if (!isCreatingEvent) {
+                            scope.launch {
+                                isCreatingEvent = true
+                                recurringEventRepo.createEvent(
+                                    uid = currentUser.uid,
+                                    name = name,
+                                    intervalValue = intervalValue,
+                                    intervalUnit = intervalUnit
+                                ).onFailure { error ->
+                                    Toast.makeText(
+                                        context,
+                                        error.localizedMessage ?: "Saved locally; sync failed",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                                isCreatingEvent = false
+                                destination = AppDestination.HOME
+                            }
+                        }
+                    }
                 )
                 AppDestination.SETTINGS -> SettingsScreen(
                     userName = currentUser.displayName,

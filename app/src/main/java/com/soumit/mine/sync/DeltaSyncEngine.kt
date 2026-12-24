@@ -114,8 +114,8 @@ class DeltaSyncEngine(
                     DeltaSyncEngine(
                         database = db,
                         collections = listOf(
-                            UserProfileSyncable(db)
-                            // Add future SyncableCollection implementations here
+                            UserProfileSyncable(db),
+                            RecurringEventsSyncable(db)
                         )
                     ).also { INSTANCE = it }
                 }
